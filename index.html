@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>視交叉上核節律模型 Circadian SCN Model</title>
+<style>
+:root{--bg:#0d0f1e;--panel:#171a33;--panel2:#1e2247;--ink:#eceaff;--mut:#a7a8d4;--acc:#ffd34d;--acc2:#7ee0c3;--bad:#ff7a93;--line:#33386b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;background:radial-gradient(1000px 520px at 15% -10%,#2b2a63,var(--bg));color:var(--ink)}
+header{padding:20px 16px 6px;max-width:1180px;margin:auto}h1{margin:0;font-size:clamp(22px,4.5vw,36px)}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:var(--mut);line-height:1.65;max-width:880px}.badge{display:inline-block;background:#3a2f05;color:var(--acc);border:1px solid #7a6210;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+.banner{max-width:1180px;margin:8px auto 0;padding:0 16px}.banner div{background:#3d1420;border:1px solid #8a2c44;color:#ffd7de;border-radius:10px;padding:9px 13px;font-size:13.5px;line-height:1.6}
+main{max-width:1180px;margin:auto;padding:12px 16px 28px;display:grid;grid-template-columns:320px 1fr;gap:14px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{margin:0 0 10px;font-size:16px;color:var(--acc2)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}input[type=number]{width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#10122a;color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button{background:var(--acc);color:#1d1500;border:0;border-radius:9px;padding:9px 13px;font-weight:700;cursor:pointer}
+button.ghost{background:#10122a;color:var(--ink);border:1px solid var(--line)}button:active{transform:translateY(1px)}
+canvas{width:100%;display:block;background:#0a0c20;border:1px solid var(--line);border-radius:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:10px}
+.stat{background:#10122a;border:1px solid var(--line);border-radius:10px;padding:8px}.stat .k{font-size:11px;color:var(--mut)}.stat .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.note{font-size:13px;color:var(--mut);line-height:1.7}.note code{color:var(--acc2)}
+footer{max-width:1180px;margin:auto;padding:0 16px 30px;color:var(--mut);font-size:12.5px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+<h1>視交叉上核節律模型<span class="en">CIRCADIAN SCN MODEL · COUPLED OSCILLATORS &amp; JET LAG</span></h1>
+<p class="sub"><span class="badge">教學模型</span><span class="badge">示意參數</span>
+視交叉上核（SCN）由上萬顆各自約 24 小時、週期略有差異的神經元振盪器組成，靠耦合彼此同步；
+光線經視網膜傳入，依<b>相位反應曲線（PRC）</b>在主觀夜晚前段造成延遲、後段造成提前、白天幾乎無效，
+把內在節律校準（entrain）到 24 小時。跨時區後光照時刻突然平移，節律需要數天重新校準——這就是時差。</p>
+</header>
+<div class="banner"><div>⚠️ 本頁為非營利教育用途之教學模型，非醫療建議；不能用於診斷、治療睡眠障礙或規劃個人作息／用藥。參數為示意值。</div></div>
+<main>
+<section class="card">
+<h2>⚙️ 模型控制</h2>
+<label>SCN 神經元數 N <b id="nVal"></b></label>
+<input type="range" id="nNeuron" min="20" max="240" step="10" value="120">
+<label>耦合強度 K (rad/h) <b id="kVal"></b></label>
+<input type="range" id="coupling" min="0" max="0.12" step="0.005" value="0.04">
+<label>平均內在週期 τ (h) <b id="tauVal"></b></label>
+<input type="range" id="tau" min="23.4" max="25" step="0.05" value="24.3">
+<label>週期個體差異 SD (h) <b id="sdVal"></b></label>
+<input type="range" id="tauSd" min="0" max="0.8" step="0.05" value="0.35">
+<label>白天光照強度 (lux，示意) <b id="luxVal"></b></label>
+<input type="range" id="lux" min="0" max="5000" step="50" value="1000">
+<label>光照時數（07:00 起） <b id="photoVal"></b></label>
+<input type="range" id="photo" min="6" max="18" step="0.5" value="12">
+<label>模擬速度（模擬小時／秒） <b id="speedVal"></b></label>
+<input type="range" id="speed" min="0.5" max="24" step="0.5" value="4">
+<label>隨機種子 seed</label>
+<input type="number" id="seed" value="11">
+<div class="btns">
+<button id="btnRun">⏸ 暫停</button>
+<button id="btnReset" class="ghost">↺ 重置並校準</button>
+<button id="btnDD" class="ghost">🌑 恆暗 DD</button>
+</div>
+<h2 style="margin-top:18px">✈️ 時差實驗</h2>
+<div class="btns">
+<button data-shift="6">向東 +6h</button>
+<button data-shift="-6">向西 −6h</button>
+<button data-shift="12" class="ghost">+12h</button>
+<button data-shift="-3" class="ghost">−3h</button>
+</div>
+<div class="btns"><button id="btnPulse" class="ghost">💡 現在給 1 小時光脈衝</button></div>
+<p class="note" id="pulseNote">光脈衝效果取決於當下主觀時間（CT）：CT14–17 延遲、CT20–23 提前、主觀白天幾乎無反應（死區）。</p>
+<p class="note">重置時先自動校準 8 天建立基準相位；時差按鈕只平移光照時刻，之後每天記錄相位誤差，
+誤差縮到 0.5 小時內視為重新校準完成。</p>
+</section>
+<section style="display:grid;gap:14px">
+<div class="card">
+<h2>🧠 SCN 族群：相位輪（左）與平均放電活動（右）</h2>
+<canvas id="main" width="900" height="340"></canvas>
+<div class="stats">
+<div class="stat"><div class="k">當地時間／天數</div><div class="v" id="sClock">—</div></div>
+<div class="stat"><div class="k">平均主觀時間 CT</div><div class="v" id="sCT">—</div></div>
+<div class="stat"><div class="k">同步指數 R</div><div class="v" id="sR">—</div></div>
+<div class="stat"><div class="k">平均振幅 r̄</div><div class="v" id="sAmp">—</div></div>
+<div class="stat"><div class="k">相位誤差</div><div class="v" id="sErr">—</div></div>
+<div class="stat"><div class="k">光照</div><div class="v" id="sLux">—</div></div>
+</div>
+</div>
+<div class="grid2">
+<div class="card"><h2>📅 活動圖 Actogram（每列一天）</h2><canvas id="acto" width="440" height="320"></canvas>
+<p class="note">亮色＝SCN 平均放電高峰（主觀白天），底紋＝光照時段。時差後亮帶逐日漂移回光照時段中央，即重新校準的過程。</p></div>
+<div class="card"><h2>〰️ 相位反應曲線 PRC 與光轉導</h2><canvas id="prc" width="440" height="320"></canvas>
+<p class="note" id="prcNote">—</p>
+<p class="note">光強度先經飽和型 Hill 轉導 <code>B=L/(L+σ)</code>（σ=300 lux 示意）：從 100→1000 lux 差很多，
+1000→10000 lux 差很少。PRC 形狀（延遲瓣＋提前瓣＋白天死區）為教學模型示意。</p></div>
+</div>
+</section>
+</main>
+<footer>
+免責聲明：本網站為非營利教育用途之教學模型，非醫療建議，不構成任何健康、睡眠或旅行建議；所有參數（週期、耦合、PRC、光轉導）皆為示意／範例值，
+真實 SCN 動力學遠比相位–振幅振盪器複雜。所有計算皆在本機瀏覽器完成，不蒐集任何資料。
+</footer>
+<script>
+"use strict";
+/* ---------- core model (pure, testable) ---------- */
+var TAU2=Math.PI*2;
+function mulberry32(seed){var a=(seed>>>0)||1;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(rng){var u=0,v=0;while(!u)u=rng();while(!v)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU2*v);}
+function circDistH(a,b){var d=Math.abs(((a-b)%24+24)%24);return Math.min(d,24-d);}
+/* Phase response curve: shift rate factor vs circadian time CT (h).
+   Negative = delay (early subjective night), positive = advance (late night), ~0 in day. */
+function prc(ct){
+ ct=((ct%24)+24)%24;
+ var delay=-Math.exp(-Math.pow(circDistH(ct,15),2)/(2*2.2*2.2));
+ var adv=0.9*Math.exp(-Math.pow(circDistH(ct,21.5),2)/(2*2.0*2.0));
+ return delay+adv;
+}
+/* Saturating photic transduction (Hill), sigma in lux. */
+function lightResponse(lux,sigma){sigma=sigma||300;if(lux<=0)return 0;return lux/(lux+sigma);}
+var DEFAULTS={K:0.04,tauMean:24.3,tauSd:0.35,lightGain:0.55,sigma:300,lambda:0.08};
+function createNetwork(N,opts){
+ opts=opts||{};var rng=mulberry32(opts.seed==null?1:opts.seed);
+ var tauMean=opts.tauMean==null?DEFAULTS.tauMean:opts.tauMean;
+ var tauSd=opts.tauSd==null?DEFAULTS.tauSd:opts.tauSd;
+ var spread=opts.spread==null?0.6:opts.spread; /* initial phase spread, rad SD */
+ var theta=[],r=[],omega=[],baseTheta=opts.baseTheta||0;
+ for(var i=0;i<N;i++){
+  theta.push(baseTheta+gauss(rng)*spread);
+  r.push(0.85+0.3*rng());
+  var tau=Math.max(20,tauMean+gauss(rng)*tauSd);
+  omega.push(TAU2/tau);
+ }
+ return {N:N,theta:theta,r:r,omega:omega,t:0};
+}
+function orderParameter(theta){
+ var c=0,s=0;for(var i=0;i<theta.length;i++){c+=Math.cos(theta[i]);s+=Math.sin(theta[i]);}
+ c/=theta.length;s/=theta.length;
+ return {R:Math.hypot(c,s),psi:Math.atan2(s,c)};
+}
+function meanCT(net){var op=orderParameter(net.theta);return ((op.psi/TAU2*24)%24+24)%24;}
+function meanR(net){return net.r.reduce(function(s,x){return s+x;},0)/net.r.length;}
+/* SCN firing activity: peaks at subjective midday CT6. */
+function activity(net){
+ var peak=TAU2*6/24,sum=0;
+ for(var i=0;i<net.N;i++){var a=0.5+0.5*Math.cos(net.theta[i]-peak);sum+=net.r[i]*a*a;}
+ return sum/net.N;
+}
+/* derivatives: Kuramoto mean-field coupling + amplitude dynamics + light PRC */
+function deriv(net,theta,r,lux,p){
+ var op=orderParameter(theta),B=lightResponse(lux,p.sigma);
+ var dth=new Array(net.N),dr=new Array(net.N);
+ for(var i=0;i<net.N;i++){
+  var ct=((theta[i]/TAU2*24)%24+24)%24;
+  var pr=B>0?prc(ct):0;
+  var light=p.lightGain*B*pr;                 /* hours of phase per hour */
+  dth[i]=net.omega[i]*(1+0.15*(1-r[i]))      /* amplitude-phase twist (teaching model) */
+        +p.K*op.R*Math.sin(op.psi-theta[i])  /* coupling toward mean field */
+        +light*TAU2/24;
+  dr[i]=p.lambda*(1-r[i])                    /* amplitude recovery to 1 */
+       -0.10*B*r[i]*Math.max(0,-pr)     /* night light suppresses amplitude */
+       +0.5*p.K*(op.R-r[i]);                 /* coupling supports amplitude */
+ }
+ return {dth:dth,dr:dr};
+}
+function stepNetwork(net,dt,lux,params){
+ var p=Object.assign({},DEFAULTS,params||{});
+ var th=net.theta,r=net.r;
+ function add(a,d,h){return a.map(function(x,i){return x+h*d[i];});}
+ var k1=deriv(net,th,r,lux,p);
+ var k2=deriv(net,add(th,k1.dth,dt/2),add(r,k1.dr,dt/2),lux,p);
+ var k3=deriv(net,add(th,k2.dth,dt/2),add(r,k2.dr,dt/2),lux,p);
+ var k4=deriv(net,add(th,k3.dth,dt),add(r,k3.dr,dt),lux,p);
+ for(var i=0;i<net.N;i++){
+  net.theta[i]+=dt/6*(k1.dth[i]+2*k2.dth[i]+2*k3.dth[i]+k4.dth[i]);
+  net.r[i]=Math.max(0.02,Math.min(1.6,net.r[i]+dt/6*(k1.dr[i]+2*k2.dr[i]+2*k3.dr[i]+k4.dr[i])));
+ }
+ net.t+=dt;
+ return net;
+}
+/* light schedule: on at 07:00 local for photoperiod hours, shifted by shiftH */
+function luxAt(localHour,opts){
+ opts=opts||{};if(opts.dark)return 0;
+ var photo=opts.photoperiod==null?12:opts.photoperiod;
+ var start=7+(opts.shiftH||0);
+ var h=((localHour-start)%24+24)%24;
+ return h<photo?(opts.lux==null?1000:opts.lux):0;
+}
+function runDays(net,days,opts,onSample){
+ opts=opts||{};var dt=opts.dt||0.05,steps=Math.round(days*24/dt);
+ var startT=net.t;
+ for(var s=0;s<steps;s++){
+  var local=((net.t%24)+24)%24;
+  var lux=opts.pulseUntil!=null&&net.t<opts.pulseUntil?(opts.lux==null?1000:opts.lux)
+          :luxAt(local,opts);
+  stepNetwork(net,dt,lux,opts.params);
+  if(onSample&&s%5===0)onSample(net,lux);
+ }
+ return net;
+}
+/* Free-running period in constant darkness, from unwrapped mean phase. */
+function measurePeriod(opts){
+ opts=opts||{};
+ var net=createNetwork(opts.N||60,{seed:opts.seed,tauMean:opts.tauMean,tauSd:opts.tauSd,spread:0.3});
+ var dt=0.05,days=opts.days||10,prev=orderParameter(net.theta).psi,total=0;
+ var steps=Math.round(days*24/dt);
+ for(var s=0;s<steps;s++){
+  stepNetwork(net,dt,0,opts.params);
+  var psi=orderParameter(net.theta).psi,d=psi-prev;
+  while(d>Math.PI)d-=TAU2;while(d<-Math.PI)d+=TAU2;
+  total+=d;prev=psi;
+ }
+ return {periodH:(days*24)/(total/TAU2),cycles:total/TAU2,R:orderParameter(net.theta).R};
+}
+/* Jet lag: entrain, record baseline CT at local midnight, shift light, track daily error. */
+function simulateJetLag(shiftH,opts){
+ opts=opts||{};
+ var net=createNetwork(opts.N||60,{seed:opts.seed==null?11:opts.seed,
+  tauMean:opts.tauMean,tauSd:opts.tauSd,spread:0.8,
+  baseTheta:TAU2*((7+12)%24)/24}); /* roughly aligned start */
+ var sched={lux:opts.lux,photoperiod:opts.photoperiod,params:opts.params,dt:opts.dt};
+ runDays(net,opts.entrainDays||8,sched);
+ /* advance to next local midnight, record baseline */
+ function toMidnight(){var local=((net.t%24)+24)%24;var remain=(24-local)%24;
+   if(remain>0.001)runDays(net,remain/24,sched);}
+ toMidnight();
+ var baseline=meanCT(net);
+ var shifted=Object.assign({},sched,{shiftH:-shiftH}); /* east: light comes earlier */
+ var errors=[];
+ var days=opts.days||14;
+ for(var d=0;d<days;d++){
+  runDays(net,1,shifted);
+  var err=((meanCT(net)-(baseline+shiftH)+36)%24)-12; /* vs new entrained target */
+  errors.push(err);
+ }
+ var entrainDay=null;
+ for(var i=0;i<errors.length;i++)if(Math.abs(errors[i])<0.5){entrainDay=i+1;break;}
+ return {baselineCT:baseline,errors:errors,entrainDay:entrainDay,
+  finalR:orderParameter(net.theta).R,finalAmp:meanR(net)};
+}
+/* 1h light pulse at a given CT on a synchronized network; returns phase shift (h, +advance). */
+function pulseShift(ct,lux,opts){
+ opts=opts||{};
+ var net=createNetwork(opts.N||40,{seed:opts.seed==null?3:opts.seed,tauMean:24,tauSd:0,spread:0.05,
+  baseTheta:TAU2*ct/24});
+ var before=meanCT(net);
+ runDays(net,1/24,{dark:true,lux:lux,pulseUntil:1,dt:0.02,params:opts.params});
+ var after=meanCT(net);
+ var expected=(before+1)%24; /* free-run tau=24: +1h without light */
+ var shift=((after-expected+36)%24)-12;
+ return {shiftH:shift,ampAfter:meanR(net)};
+}
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var state={running:true,dark:false,shiftH:0,net:null,baselineCT:null,day:0,
+ errHistory:[],acto:[],actTrace:[],pulseUntil:-1,lastMidnightDay:-1};
+function readUI(){return {N:+$("nNeuron").value,K:+$("coupling").value,tau:+$("tau").value,
+ sd:+$("tauSd").value,lux:+$("lux").value,photo:+$("photo").value,
+ speed:+$("speed").value,seed:+$("seed").value||1};}
+function params(){var u=readUI();return {K:u.K};}
+function refreshLabels(){var u=readUI();
+ $("nVal").textContent=u.N;$("kVal").textContent=u.K.toFixed(3);
+ $("tauVal").textContent=u.tau.toFixed(2)+" h";$("sdVal").textContent=u.sd.toFixed(2)+" h";
+ $("luxVal").textContent=u.lux+" lux";$("photoVal").textContent=u.photo+" h";
+ $("speedVal").textContent=u.speed+" h/s";}
+function currentLux(){
+ var u=readUI(),net=state.net;if(!net)return 0;
+ if(net.t<state.pulseUntil)return Math.max(u.lux,1000);
+ return luxAt(((net.t%24)+24)%24,{dark:state.dark,lux:u.lux,photoperiod:u.photo,shiftH:-state.shiftH});
+}
+function recordActo(){
+ var net=state.net,local=((net.t%24)+24)%24;
+ var dayIdx=Math.floor(net.t/24);
+ while(state.acto.length<=dayIdx)state.acto.push(new Array(48).fill(null));
+ var slot=Math.min(47,Math.floor(local/0.5));
+ state.acto[dayIdx][slot]={a:activity(net),lux:currentLux()>0};
+ if(state.acto.length>21)state.acto.splice(0,state.acto.length-21);
+}
+function resetSim(){
+ var u=readUI();
+ state.net=createNetwork(u.N,{seed:u.seed,tauMean:u.tau,tauSd:u.sd,spread:0.9,
+  baseTheta:TAU2*19/24});
+ state.dark=false;state.shiftH=0;state.acto=[];state.actTrace=[];state.errHistory=[];
+ state.pulseUntil=-1;
+ /* entrain 8 days quickly, sampling actogram */
+ runDays(state.net,8,{lux:u.lux,photoperiod:u.photo,params:params(),dt:0.05},
+  function(){recordActo();});
+ /* to midnight for baseline */
+ var local=((state.net.t%24)+24)%24,remain=(24-local)%24;
+ if(remain>0.001)runDays(state.net,remain/24,{lux:u.lux,photoperiod:u.photo,params:params(),dt:0.05},
+  function(){recordActo();});
+ state.baselineCT=meanCT(state.net);
+ state.lastMidnightDay=Math.floor(state.net.t/24);
+ $("btnDD").textContent="🌑 恆暗 DD";
+ drawPRC();updateStats();
+}
+function phaseError(){
+ if(state.baselineCT==null)return 0;
+ /* compare CT now vs expected CT at this local time under baseline entrainment */
+ var local=((state.net.t%24)+24)%24;
+ var expected=(state.baselineCT+local+state.shiftH)%24;
+ return ((meanCT(state.net)-expected+36)%24)-12;
+}
+function fmtH(h){h=((h%24)+24)%24;var hh=Math.floor(h),mm=Math.floor((h-hh)*60);
+ return (hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;}
+function updateStats(){
+ var net=state.net;if(!net)return;
+ var op=orderParameter(net.theta);
+ $("sClock").textContent=fmtH(net.t)+" · D"+Math.floor(net.t/24);
+ $("sCT").textContent="CT"+meanCT(net).toFixed(1);
+ $("sR").textContent=op.R.toFixed(3);
+ $("sAmp").textContent=meanR(net).toFixed(2);
+ var err=phaseError();
+ $("sErr").textContent=(err>=0?"+":"")+err.toFixed(2)+" h";
+ $("sLux").textContent=currentLux()>0?currentLux()+" lux ☀":"黑暗 🌑";
+ $("prcNote").innerHTML="目前 CT"+meanCT(net).toFixed(1)+"，PRC="+prc(meanCT(net)).toFixed(2)+
+  "：此刻光照"+(prc(meanCT(net))<-0.15?"主要造成<b>延遲</b>":prc(meanCT(net))>0.15?"主要造成<b>提前</b>":"落在<b>死區</b>附近，影響小")+
+  "。同步指數 R="+op.R.toFixed(3)+"（1=完全同步，0=完全散開）；耦合 K 越大、個體差異越小，R 越高。";
+}
+function ctx2d(id){var c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+function drawMain(){
+ var c=$("main"),x=ctx2d("main");if(!x||!state.net)return;
+ var W=c.width,H=c.height,net=state.net;
+ x.clearRect(0,0,W,H);
+ /* phase wheel */
+ var cx=170,cy=H/2,rad=125;
+ x.strokeStyle="#33386b";x.beginPath();x.arc(cx,cy,rad,0,TAU2);x.stroke();
+ x.font="11px system-ui";x.fillStyle="#a7a8d4";
+ [["CT0 主觀黎明",0],["CT6 中午",6],["CT12 黃昏",12],["CT18 夜半",18]].forEach(function(l){
+  var a=TAU2*l[1]/24-Math.PI/2;
+  x.fillText(l[0],cx+Math.cos(a)*(rad+8)-24,cy+Math.sin(a)*(rad+8)+4);
+ });
+ for(var i=0;i<net.N;i++){
+  var a=net.theta[i]-Math.PI/2,rr=rad*(0.35+0.6*Math.min(1,net.r[i]));
+  var day=Math.cos(net.theta[i]-TAU2*6/24)>0;
+  x.fillStyle=day?"#ffd34d":"#7d86e8";
+  x.beginPath();x.arc(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr,3,0,TAU2);x.fill();
+ }
+ var op=orderParameter(net.theta),ma=op.psi-Math.PI/2;
+ x.strokeStyle="#7ee0c3";x.lineWidth=3;x.beginPath();x.moveTo(cx,cy);
+ x.lineTo(cx+Math.cos(ma)*rad*op.R,cy+Math.sin(ma)*rad*op.R);x.stroke();x.lineWidth=1;
+ x.fillStyle="#a7a8d4";x.fillText("每點=一顆神經元，半徑=振幅，綠線=R 向量",cx-105,H-10);
+ /* activity trace */
+ var x0=360,x1=W-14,y0=36,y1=H-44;
+ x.strokeStyle="#33386b";x.strokeRect(x0,y0,x1-x0,y1-y0);
+ var tr=state.actTrace;
+ /* shade light */
+ if(tr.length>1){
+  tr.forEach(function(s,idx){if(s.lux>0){x.fillStyle="rgba(255,211,77,0.10)";
+   var px=x0+(x1-x0)*idx/(tr.length-1);x.fillRect(px,y0,Math.max(1,(x1-x0)/tr.length),y1-y0);}});
+  x.strokeStyle="#7ee0c3";x.lineWidth=2;x.beginPath();
+  tr.forEach(function(s,idx){var px=x0+(x1-x0)*idx/(tr.length-1),py=y1-s.a*(y1-y0)*1.15;
+   if(idx===0)x.moveTo(px,py);else x.lineTo(px,py);});
+  x.stroke();x.lineWidth=1;
+ }
+ x.fillStyle="#a7a8d4";x.fillText("SCN 平均放電活動（黃底=光照）→ 時間",x0+6,y0-10);
+ if(state.errHistory.length){
+  x.fillStyle="#ff7a93";
+  x.fillText("每日相位誤差(h)："+state.errHistory.map(function(e){return e.toFixed(1);}).join(" → "),x0+6,H-12);
+ }
+}
+function drawActo(){
+ var c=$("acto"),x=ctx2d("acto");if(!x)return;
+ var W=c.width,H=c.height;x.clearRect(0,0,W,H);
+ var rows=state.acto.slice(-18),rh=(H-30)/Math.max(1,rows.length);
+ x.font="10px system-ui";x.fillStyle="#a7a8d4";
+ x.fillText("00        06        12        18        24 當地時間",36,14);
+ rows.forEach(function(row,ri){
+  var y=20+ri*rh;
+  x.fillStyle="#a7a8d4";x.fillText("D"+(state.acto.length-rows.length+ri),4,y+rh*0.7);
+  row.forEach(function(cell,si){
+   if(!cell)return;
+   var px=36+si*(W-44)/48,pw=(W-44)/48;
+   if(cell.lux){x.fillStyle="rgba(255,211,77,0.16)";x.fillRect(px,y,pw,rh-1);}
+   var a=Math.min(1,cell.a*1.6);
+   x.fillStyle="rgba(126,224,195,"+(0.08+0.92*a)+")";
+   x.fillRect(px,y+rh*(1-a)*0.8,pw,Math.max(1,rh*a*0.8));
+  });
+ });
+}
+function drawPRC(){
+ var c=$("prc"),x=ctx2d("prc");if(!x)return;
+ var W=c.width,H=c.height;x.clearRect(0,0,W,H);
+ var px=function(ct){return 36+ct/24*(W-48);},py=function(v){return H*0.52-v*(H*0.36);};
+ x.strokeStyle="#33386b";x.beginPath();x.moveTo(36,12);x.lineTo(36,H-30);x.lineTo(W-8,H-30);x.stroke();
+ x.strokeStyle="#4a4f8f";x.beginPath();x.moveTo(36,py(0));x.lineTo(W-8,py(0));x.stroke();
+ /* subjective night shading CT12-24 */
+ x.fillStyle="rgba(90,100,220,0.14)";x.fillRect(px(12),12,px(24)-px(12),H-42);
+ x.font="11px system-ui";x.fillStyle="#a7a8d4";
+ x.fillText("主觀白天（死區）",px(2),26);x.fillText("主觀夜晚",px(16),26);
+ x.strokeStyle="#ffd34d";x.lineWidth=2.5;x.beginPath();
+ for(var ct=0;ct<=24;ct+=0.2){if(ct===0)x.moveTo(px(ct),py(prc(ct)));else x.lineTo(px(ct),py(prc(ct)));}
+ x.stroke();x.lineWidth=1;
+ x.fillStyle="#ff7a93";x.fillText("延遲 −",px(13.4),py(-1)+16);
+ x.fillStyle="#7ee0c3";x.fillText("提前 +",px(20.2),py(0.9)-8);
+ if(state.net){var cur=meanCT(state.net);
+  x.strokeStyle="#eceaff";x.setLineDash([4,4]);x.beginPath();
+  x.moveTo(px(cur),12);x.lineTo(px(cur),H-30);x.stroke();x.setLineDash([]);
+  x.fillStyle="#eceaff";x.fillText("現在 CT"+cur.toFixed(1),Math.min(W-76,px(cur)+4),H-36);}
+ x.fillStyle="#a7a8d4";x.fillText("主觀時間 CT (h)  0 … 24",W-160,H-10);
+ /* Hill inset text */
+ x.fillText("B(100 lux)="+lightResponse(100).toFixed(2)+"  B(1000)="+lightResponse(1000).toFixed(2)+
+  "  B(10000)="+lightResponse(10000).toFixed(2),36,H-10);
+}
+var lastTs=null;
+var lastAdvanceTs=0;
+function frame(ts){
+ if(ts&&ts-lastAdvanceTs<15){if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);return;}
+ lastAdvanceTs=ts||0;
+ if(state.running&&state.net){
+  var u=readUI();
+  var dtReal=lastTs==null?0.016:Math.min(0.1,(ts-lastTs)/1000);
+  var simH=u.speed*dtReal,steps=Math.max(1,Math.round(simH/0.02)),dt=simH/steps;
+  for(var s=0;s<steps;s++){
+   stepNetwork(state.net,dt,currentLux(),params());
+   if(s%4===0){state.actTrace.push({a:activity(state.net),lux:currentLux()});
+    if(state.actTrace.length>720)state.actTrace.shift();recordActo();}
+  }
+  var dayIdx=Math.floor(state.net.t/24);
+  if(dayIdx>state.lastMidnightDay){state.lastMidnightDay=dayIdx;
+   state.errHistory.push(phaseError());if(state.errHistory.length>16)state.errHistory.shift();}
+  drawMain();drawActo();drawPRC();updateStats();
+ }
+ lastTs=ts;
+ if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+}
+function bind(){
+ ["nNeuron","coupling","tau","tauSd","lux","photo","speed"].forEach(function(id){
+  $(id).addEventListener("input",refreshLabels);
+ });
+ ["nNeuron","tau","tauSd","seed"].forEach(function(id){
+  $(id).addEventListener("change",resetSim);
+ });
+ $("btnReset").addEventListener("click",resetSim);
+ $("btnRun").addEventListener("click",function(){state.running=!state.running;
+  this.textContent=state.running?"⏸ 暫停":"▶ 繼續";});
+ $("btnDD").addEventListener("click",function(){state.dark=!state.dark;
+  this.textContent=state.dark?"☀ 恢復光暗週期":"🌑 恆暗 DD";});
+ Array.prototype.forEach.call(document.querySelectorAll("[data-shift]"),function(b){
+  b.addEventListener("click",function(){
+   state.shiftH+=+b.getAttribute("data-shift");state.dark=false;state.errHistory=[];
+   $("pulseNote").textContent="✈️ 時區已平移（向東為正，光照相對提早） "+(state.shiftH>=0?"+":"")+state.shiftH+
+    " 小時。觀察活動圖亮帶逐日漂移、相位誤差逐日縮小——向東（需提前）通常比向西（需延遲）慢，因為提前瓣較弱且 τ>24 本就傾向延遲（教學模型）。";
+  });
+ });
+ $("btnPulse").addEventListener("click",function(){
+  var ct=meanCT(state.net);
+  state.pulseUntil=state.net.t+1;state.dark=false;
+  var pred=pulseShift(ct,Math.max(readUI().lux,1000),{});
+  $("pulseNote").textContent="💡 已在 CT"+ct.toFixed(1)+" 給予 1 小時光脈衝；模型預測相位"+
+   (pred.shiftH>0.05?"提前約 "+pred.shiftH.toFixed(2)+" h":pred.shiftH<-0.05?"延遲約 "+Math.abs(pred.shiftH).toFixed(2)+" h":"幾乎不變（死區）")+"。";
+ });
+}
+refreshLabels();bind();resetSim();
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+window.__app={prc:prc,lightResponse:lightResponse,createNetwork:createNetwork,
+ orderParameter:orderParameter,meanCT:meanCT,meanR:meanR,activity:activity,
+ stepNetwork:stepNetwork,luxAt:luxAt,runDays:runDays,measurePeriod:measurePeriod,
+ simulateJetLag:simulateJetLag,pulseShift:pulseShift,circDistH:circDistH,DEFAULTS:DEFAULTS,state:state};
+</script>
+</body>
+</html>
